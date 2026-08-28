@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        @import url('https://googleapis.com');
+        body {
+            margin: 0;
+            background: #0f1f11;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        canvas {
+            width: 500px;
+            height: 500px;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            background: #1f3c20;
+            border: 4px solid #8bac0f;
+            box-shadow: 0 0 20px rgba(139,172,15,0.3);
+            cursor: grab;
+            position: relative;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        .fps-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: #8bac0f;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 16px;
+            text-shadow: 2px 2px #0f1f11;
+            pointer-events: none;
+        }
+        .btn {
+            margin-top: 20px;
+            background: #1f3c20;
+            border: 4px solid #8bac0f;
+            color: #8bac0f;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 12px;
+            padding: 10px 20px;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(139,172,15,0.2);
+        }
+        .btn:hover {
+            background: #8bac0f;
+            color: #1f3c20;
+        }
+    </style>
+</head>
+<body>
+    <div style="position:relative;">
+        <canvas id="cubeCanvas" width="64" height="64"></canvas>
+        <div id="fpsCounter" class="fps-overlay">FPS: 00</div>
+    </div>
+    <button id="shapeBtn" class="btn">SHAPE: CUBE</button>
+
+    <script>
+        const canvas = document.getElementById('cubeCanvas');
+        const ctx = canvas.getContext('2d');
+        const fpsCounter = document.getElementById('fpsCounter');
+        const shapeBtn = document.getElementById('shapeBtn');
+
+        const cubeVertices = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+        const cubeEdges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+        const triVertices = [[0,-1.2,0],[-1.1,0.7,-1],[1.1,0.7,-1],[0,0.7,1.2]];
+        const triEdges = [[0,1],[0,2],[0,3],[1,2],[2,3],[3,1]];
+
+        let currentShape = 'CUBE';
+        let vertices = cubeVertices;
+        let edges = cubeEdges;
+
+        shapeBtn.addEventListener('click', () => {
+            if (currentShape === 'CUBE') {
+                currentShape = 'TRIANGLE';
+                vertices = triVertices;
+                edges = triEdges;
+                shapeBtn.innerText = 'SHAPE: PYRAMID';
+            } else {
+                currentShape = 'CUBE';
+                vertices = cubeVertices;
+                edges = cubeEdges;
+                shapeBtn.innerText = 'SHAPE: CUBE';
+            }
+        });
+
+        let angleX = 0, angleY = 0;
+        let velocityX = 0.005, velocityY = 0.008;
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let lastCalledTime;
+        let fps = 0;
+
+        function project(x, y, z) {
+            let scale = 32 / (z + 3.5);
+            return {
+                x: Math.floor(x * scale + canvas.width / 2),
+                y: Math.floor(y * scale + canvas.height / 2)
+            };
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            velocityX = 0;
+            velocityY = 0;
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            let deltaX = e.clientX - previousMousePosition.x;
+            let deltaY = e.clientY - previousMousePosition.y;
+            velocityY = deltaX * 0.005;
+            velocityX = deltaY * 0.005;
+            angleY += velocityY;
+            angleX += velocityX;
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                isDragging = true;
+                velocityX = 0;
+                velocityY = 0;
+                previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            if (!isDragging || e.touches.length !== 1) return;
+            let deltaX = e.touches[0].clientX - previousMousePosition.x;
+            let deltaY = e.touches[0].clientY - previousMousePosition.y;
+            velocityY = deltaX * 0.005;
+            velocityX = deltaY * 0.005;
+            angleY += velocityY;
+            angleX += velocityX;
+            previousMousePosition = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        });
+
+        window.addEventListener('touchend', () => {
+            isDragging = false;
+        });
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (!lastCalledTime) {
+                lastCalledTime = performance.now();
+                fps = 0;
+            } else {
+                let delta = (performance.now() - lastCalledTime) / 1000;
+                lastCalledTime = performance.now();
+                fps = Math.round(1 / delta);
+                fpsCounter.innerText = 'FPS: ' + fps;
+            }
+
+            if (!isDragging) {
+                angleX += velocityX;
+                angleY += velocityY;
+                velocityX *= 0.98;
+                velocityY *= 0.98;
+                if (Math.abs(velocityX) < 0.001 && Math.abs(velocityY) < 0.001) {
+                    velocityX = 0.003;
+                    velocityY = 0.004;
+                }
+            }
+
+            let cosX = Math.cos(angleX), sinX = Math.sin(angleX);
+            let cosY = Math.cos(angleY), sinY = Math.sin(angleY);
+
+            let rotated = vertices.map(([x, y, z]) => {
+                let y1 = y * cosX - z * sinX;
+                let z1 = y * sinX + z * cosX;
+                let x2 = x * cosY + z1 * sinY;
+                let z2 = -x * sinY + z1 * cosY;
+                return project(x2, y1, z2);
+            });
+
+            ctx.strokeStyle = '#8bac0f';
+            ctx.lineWidth = 1;
+            edges.forEach(([p1, p2]) => {
+                ctx.beginPath();
+                ctx.moveTo(rotated[p1].x, rotated[p1].y);
+                ctx.lineTo(rotated[p2].x, rotated[p2].y);
+                ctx.stroke();
+            });
+
+            requestAnimationFrame(animate);
+        }
+        animate();
+    </script>
+</body>
+</html>
